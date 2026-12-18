@@ -1,0 +1,4 @@
+Jarvis - projeto Android (casca) + interface 3D.
+Interface atualizavel sem novo APK: copie jarvis_ui/ para ~/jarvis_ui no Termux e rode:
+  python -m http.server 8080 --bind 127.0.0.1 --directory ~ &
+O app tenta carregar http://127.0.0.1:8080/jarvis_ui/index.html; se nao existir, usa a copia embutida.
