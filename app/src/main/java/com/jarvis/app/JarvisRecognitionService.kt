@@ -7,5 +7,5 @@ class JarvisRecognitionService : RecognitionService() {
         listener?.error(SpeechRecognizer.ERROR_CLIENT)
     }
     override fun onCancel(listener: Callback?) {}
-    override fun onStop(listener: Callback?) {}
+    override fun onStopListening(listener: Callback?) {}
 }
