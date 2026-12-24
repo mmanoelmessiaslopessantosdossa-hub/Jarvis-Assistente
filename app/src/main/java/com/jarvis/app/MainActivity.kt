@@ -4,6 +4,9 @@ import android.Manifest
 import android.app.Activity
 import android.content.Intent
 import android.os.Bundle
+import android.content.ContentValues
+import android.provider.MediaStore
+import android.util.Base64
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
@@ -131,6 +134,24 @@ class MainActivity : Activity() {
                 i.putExtra(RecognizerIntent.EXTRA_LANGUAGE, "pt-BR")
                 sr?.startListening(i)
             }
+        }
+
+        @JavascriptInterface
+        fun salvarFoto(b64: String): Boolean {
+            return try {
+                val bytes = Base64.decode(b64, Base64.DEFAULT)
+                val v = ContentValues()
+                v.put(MediaStore.Images.Media.DISPLAY_NAME, "Jarvis_" + System.currentTimeMillis() + ".jpg")
+                v.put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
+                v.put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/Jarvis")
+                val uri = contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, v)
+                if (uri == null) {
+                    false
+                } else {
+                    contentResolver.openOutputStream(uri)?.use { it.write(bytes) }
+                    true
+                }
+            } catch (e: Exception) { false }
         }
 
         @JavascriptInterface

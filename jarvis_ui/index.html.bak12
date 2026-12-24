@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="pt-BR"><head><meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<title>Jarvis</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{background:#000;height:100vh;overflow:hidden;font-family:system-ui,sans-serif;color:#9ff}
+canvas{position:fixed;inset:0;width:100%;height:100%}
+#legenda{position:fixed;top:7%;left:6%;right:6%;text-align:center;font-size:16px;line-height:1.4;color:#bff;text-shadow:0 0 8px #0ef;min-height:3em}
+#estado{position:fixed;top:3%;width:100%;text-align:center;font-size:11px;letter-spacing:.3em;text-transform:uppercase;opacity:.7}
+#cam{position:fixed;right:14px;top:14%;width:92px;height:122px;object-fit:cover;border:1px solid #0ef6;border-radius:12px;display:none;transform:scaleX(-1);z-index:3}
+#barra{position:fixed;bottom:22px;left:0;right:0;display:flex;flex-direction:column;align-items:center;gap:12px;z-index:4}
+#texto{display:none;width:84%;padding:12px 16px;border-radius:999px;border:1px solid #0ef6;background:#000c;color:#dff;font-size:16px;outline:none}
+#botoes{display:flex;gap:22px}
+.b{width:58px;height:58px;border-radius:50%;border:1px solid #0ef8;background:#001418cc;display:flex;align-items:center;justify-content:center;box-shadow:0 0 14px #0ef3}
+.b svg{width:26px;height:26px;stroke:#0ef;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.b.on{background:#0ef3;box-shadow:0 0 22px #0efa}
+</style></head><body>
+<canvas id="c"></canvas>
+<div id="estado">espera</div>
+<div id="legenda"></div>
+<video id="cam" autoplay playsinline muted></video>
+<div id="barra">
+<input id="texto" type="text" placeholder="Escreva para o Jarvis..." autocomplete="off">
+<div id="botoes">
+<div class="b" id="bBusca"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M21 21l-5-5"/></svg></div>
+<div class="b" id="bMic"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></div>
+<div class="b" id="bVideo"><svg viewBox="0 0 24 24"><rect x="2" y="6" width="14" height="12" rx="2"/><path d="M16 10l6-3v10l-6-3"/></svg></div>
+</div></div>
+<script>
+const $=id=>document.getElementById(id);
+const cv=$('c'),cx=cv.getContext('2d');
+let W,H,D;
+function rs(){D=Math.min(devicePixelRatio||1,2);W=cv.width=innerWidth*D;H=cv.height=innerHeight*D}
+addEventListener('resize',rs);rs();
+const COR={espera:[0,229,255],ouvindo:[0,229,255],pensando:[255,176,40],falando:[0,229,255],erro:[255,60,60]};
+let estado='espera',cor=[0,229,255],nivel=0,humano=0,alvoHumano=0,ang=0,videoOn=false;
+function setEstado(e){estado=e;$('estado').textContent=e+' · v10'}
+const sph=[],ring=[];
+const N=650;for(let i=0;i<N;i++){const y=1-2*(i+.5)/N,r=Math.sqrt(1-y*y),t=i*2.399963;sph.push([Math.cos(t)*r,y,Math.sin(t)*r])}
+for(let k=0;k<3;k++)for(let i=0;i<110;i++){const a=i/110*6.2832;let p=[Math.cos(a)*1.35,0,Math.sin(a)*1.35];
+const tx=[.3,-.5,1.1][k],tz=[0,.6,-.4][k];
+let y=p[1]*Math.cos(tx)-p[2]*Math.sin(tx),z=p[1]*Math.sin(tx)+p[2]*Math.cos(tx);p=[p[0],y,z];
+let x2=p[0]*Math.cos(tz)-p[1]*Math.sin(tz),y2=p[0]*Math.sin(tz)+p[1]*Math.cos(tz);ring.push([x2,y2,p[2]])}
+function proj(p,sc,cy_,rot){const c=Math.cos(rot),s=Math.sin(rot);const x=p[0]*c+p[2]*s,z=-p[0]*s+p[2]*c,y=p[1];
+const f=3.2/(3.2+z);return[W/2+x*sc*f,cy_+y*sc*f,f,z]}
+function desenha(pts,sc,cy_,rot,al,tam,pulso){const [r,g,b]=cor;
+for(const p of pts){const q=proj(p,sc*(1+pulso),cy_,rot);const a=al*(.25+.75*(q[2]-.6));
+cx.fillStyle='rgba('+r+','+g+','+b+','+Math.max(0,Math.min(1,a)).toFixed(2)+')';
+cx.beginPath();cx.arc(q[0],q[1],tam*q[2]*D,0,6.2832);cx.fill()}}
+let t0=0,pS=0;
+function frame(t){
+const dt=Math.min(50,t-t0);t0=t;
+const alvo=COR[estado];for(let i=0;i<3;i++)cor[i]+=(alvo[i]-cor[i])*.08;
+humano+=(alvoHumano-humano)*.06;
+if(estado==='falando')nivel+=((.5+.25*Math.sin(t/260)+.15*Math.sin(t/610))-nivel)*.08;
+else if(estado==='pensando')nivel+=(.25+.1*Math.sin(t/200)-nivel)*.1;
+else if(estado==='espera')nivel+=(.05*Math.sin(t/900)+.08-nivel)*.05;
+ang+=dt*.0004;
+cx.globalCompositeOperation='source-over';cx.fillStyle='#000';cx.fillRect(0,0,W,H);
+cx.globalCompositeOperation='lighter';
+const base=Math.min(W,H)*.34;
+const gr=cx.createRadialGradient(W/2,H*.45,0,W/2,H*.45,base*1.5);
+gr.addColorStop(0,'rgba('+(cor[0]|0)+','+(cor[1]|0)+','+(cor[2]|0)+','+(.10+nivel*.25)+')');gr.addColorStop(1,'rgba(0,0,0,0)');
+cx.fillStyle=gr;cx.fillRect(0,0,W,H);
+const pulso=nivel*.12;
+const ativo=(estado==='falando'||estado==='ouvindo');
+const ph=(t/1000*1.2)%1;const hb=Math.exp(-Math.pow((ph-.08)*14,2))+.55*Math.exp(-Math.pow((ph-.3)*14,2));pS+=((ativo?1:0)-pS)*.1;const pn=hb*pS*(.20+nivel*.10);
+const cyN=H*.45+Math.sin(t/1400)*7*D;
+desenha(sph,base,cyN,ang,1,1.5+(ativo?.4+nivel*.6:0),pn);
+desenha(ring,base,cyN,-ang*1.7,.9,1.2,0);
+requestAnimationFrame(frame)}
+requestAnimationFrame(frame);
+
+const A=window.Android;
+function leg(t){$('legenda').textContent=t}
+function enviar(txt){txt=(txt||'').trim();if(!txt)return;leg('Voce: '+txt);setEstado('pensando');
+const n=txt.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
+if(/\b(tir|bat|faz|fotograf|captur)\w*.*(foto|selfie)/.test(n)){
+(async()=>{
+const face=/selfie|frontal|frente/.test(n)?'user':(/traseira|tras|principal/.test(n)?'environment':camFace);
+const antes=videoOn;
+if(!(videoOn&&camFace===face)){if(!await abrirCam(face))return;await new Promise(r=>setTimeout(r,900))}
+const v=$('cam');
+if(!v.videoWidth){onResposta('Não consegui capturar a imagem, Chefe.');return}
+const k=Math.min(1,2048/Math.max(v.videoWidth,v.videoHeight));
+const c=document.createElement('canvas');
+c.width=Math.round(v.videoWidth*k);c.height=Math.round(v.videoHeight*k);
+c.getContext('2d').drawImage(v,0,0,c.width,c.height);
+const b=c.toDataURL('image/jpeg',.92).split(',')[1];
+let ok=false,novo=true;
+try{if(window.Android&&Android.salvarFoto){ok=Android.salvarFoto(b)}else{novo=false}}catch(e){novo=false}
+if(!antes)fecharCam();
+onResposta(!novo?'Chefe, preciso da versão nova do aplicativo para salvar fotos.':(ok?'Foto salva na galeria, Chefe.':'Não consegui salvar a foto, Chefe.'));
+})();return}
+if(/(revel|mostr|apresent)\w*.*(identidade|forma humana|humanoide|seu rosto|quem voce (e|realmente))/.test(n)){mostrarHumano(true,0);onResposta('Como desejar, Chefe. Esta é a minha forma.');return}
+if(humOn&&/(outra|proxima|diferente)\w*.*(forma|rosto)/.test(n)){mostrarHumano(true,(humI+1)%HUM.length);onResposta('Aqui está outra forma, Chefe.');return}
+if(humOn&&/(volt|esconde|ocult|some|desfaz|encerr)\w*.*(esfera|humanoide|forma|identidade|normal)/.test(n)){mostrarHumano(false);onResposta('Voltando à esfera, Chefe.');return}
+if(/\b(troc|mud|invert|alterna|vira|passa)\w*.*(camera|selfie|frontal|traseira)/.test(n)){
+const iF=Math.max(n.lastIndexOf('frontal'),n.lastIndexOf('selfie'),n.lastIndexOf('frente'));
+const iT=Math.max(n.lastIndexOf('traseira'),n.lastIndexOf('tras'),n.lastIndexOf('principal'));
+let dest=camFace==='user'?'environment':'user';
+if(iF>=0||iT>=0)dest=iF>iT?'user':'environment';
+abrirCam(dest).then(ok=>{if(ok)onResposta(dest==='user'?'Câmera frontal ativada, Chefe.':'Câmera traseira ativada, Chefe.')});return}
+if(/(fech|desativ|desliga|encerr|apag)\w*.*camera/.test(n)){fecharCam();onResposta('Câmera fechada, Chefe.');return}
+if(/(abr|ativ|liga|inici)\w*.*camera/.test(n)){abrirCam(/frente|frontal|selfie/.test(n)?'user':'environment').then(ok=>{if(ok)onResposta('Câmera aberta, Chefe. Estou vendo.')});return}
+const img=(videoOn&&VIS.test(n))?quadro():null;
+if(img){fetch('http://127.0.0.1:8765/perguntar',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({pergunta:txt,imagem:img})}).then(r=>r.json()).then(d=>onResposta(d.resposta||'Sem resposta, Chefe.')).catch(()=>{if(A)A.perguntar(txt)});return}
+if(A)A.perguntar(txt);else setTimeout(()=>onResposta('Modo teste: o app nativo nao esta conectado.'),600)}
+function onResposta(r){leg(r);setEstado('falando');if(A)A.falar(r);else setTimeout(onFalaFim,2000)}
+function onFalaInicio(){setEstado('falando')}
+function onFalaFim(){setEstado('espera');$('bMic').classList.remove('on')}
+function onFala(t){$('bMic').classList.remove('on');if(t)enviar(t);else setEstado('espera')}
+function onErroVoz(c){$('bMic').classList.remove('on');setEstado('espera');leg('Nao entendi, Chefe. Tente de novo.')}
+function onNivel(r){if(estado==='ouvindo')nivel=Math.max(0,Math.min(1,(r+2)/12))}
+$('bMic').onclick=()=>{if(A&&A.calar)A.calar();setEstado('ouvindo');$('bMic').classList.add('on');if(A)A.ouvir();else leg('Microfone so funciona no app.')};
+$('bBusca').onclick=()=>{const i=$('texto');const v=i.style.display==='block';i.style.display=v?'none':'block';$('bBusca').classList.toggle('on',!v);if(!v)i.focus()};
+$('texto').addEventListener('keydown',e=>{if(e.key==='Enter'){enviar(e.target.value);e.target.value=''}});
+const VIS=/(isso|isto|esse|essa|aquilo|aquele|aquela|aqui|olh|vej|\bve\b|vendo|enxerg|leia|\bler\b|descrev|mostr|camera|imagem|foto|em frente|na mao|segurando|cor )/;
+const HUM=['jarvis_humano.jpg','jarvis_humano2.jpg'];
+let humOn=false,humSync=false,humI=0;
+function mostrarHumano(on,qual){
+let d=document.getElementById('humano');
+if(!d){d=document.createElement('div');d.id='humano';
+d.style.cssText='position:fixed;inset:0;z-index:4;pointer-events:none;opacity:0;transition:opacity 1.4s ease;display:none;align-items:center;justify-content:center;background:transparent';
+const i=document.createElement('img');i.id='humanoImg';
+i.style.cssText='height:92%;max-width:100%;object-fit:contain;mix-blend-mode:screen;-webkit-mask-image:radial-gradient(ellipse at center,#000 55%,transparent 98%);mask-image:radial-gradient(ellipse at center,#000 55%,transparent 98%);transition:transform .12s ease-out,filter .3s';
+d.appendChild(i);document.body.appendChild(d)}
+const img=document.getElementById('humanoImg');
+if(on){if(qual!=null)humI=qual;img.src=HUM[humI];d.style.display='flex';void d.offsetWidth;d.style.opacity='1';humOn=true;
+if(!humSync){humSync=true;
+const n0=window.onNivel;
+if(typeof n0==='function')window.onNivel=function(r){try{if(humOn){const k=Math.max(0,Math.min(1,(r+2)/12));img.style.transform='scale('+(1+k*0.035)+')';img.style.filter='brightness('+(1+k*0.6)+')'}}catch(e){}return n0.apply(this,arguments)};
+const f0=window.onFalaFim;
+if(typeof f0==='function')window.onFalaFim=function(){try{img.style.transform='scale(1)';img.style.filter='none'}catch(e){}return f0.apply(this,arguments)};
+}}else{d.style.opacity='0';humOn=false;setTimeout(()=>{if(!humOn)d.style.display='none'},1500)}}
+let camFace='environment';
+async function abrirCam(face){
+camFace=face||camFace;fecharCam(true);
+const v=$('cam');
+try{const st=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:camFace}}});v.srcObject=st;v.style.display='block';videoOn=true;$('bVideo').classList.add('on');return true}
+catch(e){leg('Nao consegui abrir a camera.');videoOn=false;$('bVideo').classList.remove('on');return false}}
+function fecharCam(silencio){
+const v=$('cam');
+if(v.srcObject)v.srcObject.getTracks().forEach(t=>t.stop());
+v.srcObject=null;v.style.display='none';
+if(!silencio){videoOn=false;$('bVideo').classList.remove('on')}}
+$('bVideo').onclick=()=>{if(videoOn)fecharCam();else abrirCam()};
+function quadro(){
+const v=$('cam');
+if(!videoOn||!v.videoWidth)return null;
+const k=Math.min(1,768/Math.max(v.videoWidth,v.videoHeight));
+const c=document.createElement('canvas');
+c.width=Math.round(v.videoWidth*k);c.height=Math.round(v.videoHeight*k);
+c.getContext('2d').drawImage(v,0,0,c.width,c.height);
+return c.toDataURL('image/jpeg',.8).split(',')[1]}
+</script></body></html>
